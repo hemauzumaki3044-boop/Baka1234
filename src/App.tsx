@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
+  Check,
+  Copy,
+  ExternalLink,
   LogIn,
   LogOut,
   MapPin,
@@ -94,6 +97,7 @@ export default function App() {
     useState<TacticalStatus>('SCANNING');
   const [showSettings, setShowSettings] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [copiedDomain, setCopiedDomain] = useState(false);
   const [isOnline, setIsOnline] = useState(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -671,7 +675,39 @@ export default function App() {
 
           {error && (
             <div className="mb-4 rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-sm font-medium text-rose-200">
-              {error}
+              <p>{error}</p>
+              {error.includes('Authorized Domains') && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const host = window.location.hostname;
+                      navigator.clipboard?.writeText(host).catch(() => {});
+                      setCopiedDomain(true);
+                      window.setTimeout(() => setCopiedDomain(false), 2000);
+                    }}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-rose-400/40 bg-slate-950/70 px-3 py-1.5 text-xs font-semibold text-white hover:border-cyan-400/60"
+                  >
+                    {copiedDomain ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5 text-cyan-300" />
+                    )}
+                    {copiedDomain
+                      ? `Copied: ${window.location.hostname}`
+                      : `Copy Domain (${window.location.hostname})`}
+                  </button>
+                  <a
+                    href="https://console.firebase.google.com/project/carbon-dreamlet-tkx2q/authentication/settings"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Open Firebase Auth Settings
+                  </a>
+                </div>
+              )}
             </div>
           )}
 

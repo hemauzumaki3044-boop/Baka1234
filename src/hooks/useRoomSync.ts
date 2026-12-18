@@ -341,7 +341,7 @@ export function useRoomSync() {
         setError('Google sign-in canceled. Sign in to create or join a multiplayer room.');
       } else if (code === 'auth/unauthorized-domain') {
         setError(
-          `Domain ${window.location.hostname} is not authorized in Firebase Auth. Use Solo Skirmish or add this domain in Firebase Console.`
+          `Domain "${window.location.hostname}" is not in Firebase Auth Authorized Domains (project: carbon-dreamlet-tkx2q). Add it in Firebase Console → Authentication → Settings → Authorized domains, or play Solo Skirmish offline.`
         );
       } else {
         setError(err instanceof Error ? err.message : 'Unable to sign in with Google.');
