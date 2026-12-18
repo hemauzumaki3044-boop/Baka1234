@@ -1,0 +1,391 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 4 && code.matches('^[0-9]{4}$');
+    }
+
+    function roomExists(roomId) {
+      return exists(/databases/$(database)/documents/rooms/$(roomId));
+    }
+
+    function getRoomData(roomId) {
+      return get(/databases/$(database)/documents/rooms/$(roomId)).data;
+    }
+
+    function isRoomHost(roomId) {
+      return isVerifiedUser() && roomExists(roomId) && getRoomData(roomId).hostId == request.auth.uid;
+    }
+
+    function isRoomMember(roomId) {
+      return isVerifiedUser() && roomExists(roomId) && (
+        exists(/databases/$(database)/documents/rooms/$(roomId)/players/$(request.auth.uid)) ||
+        getRoomData(roomId).hostId == request.auth.uid
+      );
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidSafeZone(sz) {
+      return sz is map &&
+        sz.keys().hasAll([
+          'centerLat', 'centerLng', 'radiusMeters',
+          'nextCenterLat', 'nextCenterLng', 'nextRadiusMeters',
+          'shrinkTimer', 'phase'
+        ]) &&
+        sz.keys().hasOnly([
+          'centerLat', 'centerLng', 'radiusMeters',
+          'nextCenterLat', 'nextCenterLng', 'nextRadiusMeters',
+          'shrinkTimer', 'phase'
+        ]) &&
+        sz.centerLat is number && sz.centerLat >= -90 && sz.centerLat <= 90 &&
+        sz.centerLng is number && sz.centerLng >= -180 && sz.centerLng <= 180 &&
+        sz.radiusMeters is number && sz.radiusMeters >= 0 && sz.radiusMeters <= 10000 &&
+        sz.nextCenterLat is number && sz.nextCenterLat >= -90 && sz.nextCenterLat <= 90 &&
+        sz.nextCenterLng is number && sz.nextCenterLng >= -180 && sz.nextCenterLng <= 180 &&
+        sz.nextRadiusMeters is number && sz.nextRadiusMeters >= 0 && sz.nextRadiusMeters <= 10000 &&
+        sz.shrinkTimer is int && sz.shrinkTimer >= 0 && sz.shrinkTimer <= 600 &&
+        sz.phase is int && sz.phase >= 1 && sz.phase <= 10;
+    }
+
+    function isValidRoom(data) {
+      return data.keys().hasAll([
+        'code', 'hostId', 'matchPhase', 'countdownSec', 'matchStartTime',
+        'winnerTeam', 'winnerName', 'nextAirdropTimer', 'safeZone',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'code', 'hostId', 'matchPhase', 'countdownSec', 'matchStartTime',
+        'winnerTeam', 'winnerName', 'nextAirdropTimer', 'safeZone',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidRoomCode(data.code) &&
+      isValidId(data.hostId) &&
+      data.matchPhase in ['lobby', 'countdown', 'playing', 'ended'] &&
+      data.countdownSec is int && data.countdownSec >= 0 && data.countdownSec <= 30 &&
+      data.matchStartTime is int && data.matchStartTime >= 0 &&
+      data.winnerTeam in ['', 'red', 'blue'] &&
+      data.winnerName is string && data.winnerName.size() <= 40 &&
+      data.nextAirdropTimer is int && data.nextAirdropTimer >= 0 && data.nextAirdropTimer <= 300 &&
+      isValidSafeZone(data.safeZone) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPlayer(data) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'name', 'team', 'hp', 'score', 'kills', 'deaths',
+        'damageDealt', 'alive', 'knocked', 'bleedOutTimer', 'reviverId',
+        'crouched', 'armorLevel', 'helmetLevel', 'medkits', 'weapon',
+        'lat', 'lng', 'accuracy', 'heading', 'lastShotAt', 'isHost',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'ownerId', 'name', 'team', 'hp', 'score', 'kills', 'deaths',
+        'damageDealt', 'alive', 'knocked', 'bleedOutTimer', 'reviverId',
+        'crouched', 'armorLevel', 'helmetLevel', 'medkits', 'weapon',
+        'lat', 'lng', 'accuracy', 'heading', 'lastShotAt', 'isHost',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      isValidId(data.ownerId) &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 20 &&
+      data.team in ['red', 'blue'] &&
+      data.hp is number && data.hp >= 0 && data.hp <= 100 &&
+      data.score is number && data.score >= 0 && data.score <= 1000000 &&
+      data.kills is int && data.kills >= 0 && data.kills <= 1000 &&
+      data.deaths is int && data.deaths >= 0 && data.deaths <= 1000 &&
+      data.damageDealt is number && data.damageDealt >= 0 && data.damageDealt <= 1000000 &&
+      data.alive is bool &&
+      data.knocked is bool &&
+      data.bleedOutTimer is int && data.bleedOutTimer >= 0 && data.bleedOutTimer <= 120 &&
+      data.reviverId is string && data.reviverId.size() <= 128 &&
+      data.crouched is bool &&
+      data.armorLevel is int && data.armorLevel >= 0 && data.armorLevel <= 3 &&
+      data.helmetLevel is int && data.helmetLevel >= 0 && data.helmetLevel <= 3 &&
+      data.medkits is int && data.medkits >= 0 && data.medkits <= 20 &&
+      data.weapon in ['pistol', 'rifle', 'sniper'] &&
+      data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+      data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+      data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 500 &&
+      data.heading is number && data.heading >= 0 && data.heading <= 360 &&
+      data.lastShotAt is int && data.lastShotAt >= 0 &&
+      data.isHost is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidLoot(data) {
+      return data.keys().hasAll([
+        'id', 'type', 'level', 'lat', 'lng', 'roundAngle', 'roundRing',
+        'amount', 'collected', 'isAirdrop', 'spawnedAt', 'createdBy',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'type', 'level', 'lat', 'lng', 'roundAngle', 'roundRing',
+        'amount', 'collected', 'isAirdrop', 'spawnedAt', 'createdBy',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) && data.id.size() <= 64 &&
+      data.type in ['medkit', 'ammo_box', 'armor', 'helmet', 'rifle', 'sniper', 'loot_drop'] &&
+      data.level is int && data.level >= 0 && data.level <= 3 &&
+      data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+      data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+      data.roundAngle is number &&
+      data.roundRing is number &&
+      data.amount is int && data.amount >= 0 && data.amount <= 500 &&
+      data.collected is bool &&
+      data.isAirdrop is bool &&
+      data.spawnedAt is int && data.spawnedAt >= 0 &&
+      isValidId(data.createdBy) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidWall(data) {
+      return data.keys().hasAll([
+        'id', 'lat', 'lng', 'widthMeters', 'heightMeters',
+        'angleDeg', 'corners', 'createdBy', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'lat', 'lng', 'widthMeters', 'heightMeters',
+        'angleDeg', 'corners', 'createdBy', 'createdAt'
+      ]) &&
+      isValidId(data.id) && data.id.size() <= 64 &&
+      data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+      data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+      data.widthMeters is number && data.widthMeters >= 4 && data.widthMeters <= 100 &&
+      data.heightMeters is number && data.heightMeters >= 2 && data.heightMeters <= 60 &&
+      data.angleDeg is number && data.angleDeg >= -360 && data.angleDeg <= 360 &&
+      data.corners is list && data.corners.size() == 4 &&
+      data.corners[0] is map &&
+      data.corners[0].keys().hasOnly(['lat', 'lng']) &&
+      data.corners[0].lat is number && data.corners[0].lng is number &&
+      isValidId(data.createdBy) &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidCombatEvent(data) {
+      return data.keys().hasAll([
+        'id', 'shooterId', 'shooterName', 'targetId', 'targetName',
+        'blocked', 'reason', 'damage', 'weapon', 'hitZone',
+        'headshot', 'knocked', 'killed', 'mode',
+        'shooterLat', 'shooterLng', 'shooterHeading',
+        'impactLat', 'impactLng', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'shooterId', 'shooterName', 'targetId', 'targetName',
+        'blocked', 'reason', 'damage', 'weapon', 'hitZone',
+        'headshot', 'knocked', 'killed', 'mode',
+        'shooterLat', 'shooterLng', 'shooterHeading',
+        'impactLat', 'impactLng', 'createdAt'
+      ]) &&
+      isValidId(data.id) && data.id.size() <= 64 &&
+      isValidId(data.shooterId) &&
+      data.shooterName is string && data.shooterName.size() <= 20 &&
+      data.targetId is string && data.targetId.size() <= 128 &&
+      data.targetName is string && data.targetName.size() <= 20 &&
+      data.blocked is bool &&
+      data.reason is string && data.reason.size() <= 64 &&
+      data.damage is number && data.damage >= 0 && data.damage <= 300 &&
+      data.weapon in ['pistol', 'rifle', 'sniper'] &&
+      data.hitZone in ['head', 'body', 'legs'] &&
+      data.headshot is bool &&
+      data.knocked is bool &&
+      data.killed is bool &&
+      data.mode in ['ar', 'map', 'round'] &&
+      data.shooterLat is number && data.shooterLat >= -90 && data.shooterLat <= 90 &&
+      data.shooterLng is number && data.shooterLng >= -180 && data.shooterLng <= 180 &&
+      data.shooterHeading is number && data.shooterHeading >= 0 && data.shooterHeading <= 360 &&
+      data.impactLat is number && data.impactLat >= -90 && data.impactLat <= 90 &&
+      data.impactLng is number && data.impactLng >= -180 && data.impactLng <= 180 &&
+      data.createdAt is timestamp;
+    }
+
+    // 4. Collection Rules
+    match /rooms/{roomId} {
+      allow get: if isVerifiedUser() && isValidId(roomId) && isValidRoomCode(roomId);
+      allow list: if isVerifiedUser() && existing().hostId == request.auth.uid;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(roomId) &&
+        isValidRoomCode(roomId) &&
+        isValidRoom(incoming()) &&
+        incoming().code == roomId &&
+        incoming().hostId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(roomId) &&
+        isValidRoom(incoming()) &&
+        incoming().code == existing().code &&
+        incoming().hostId == existing().hostId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            existing().hostId == request.auth.uid &&
+            (existing().matchPhase != 'ended' || incoming().matchPhase == 'countdown') &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'matchPhase', 'countdownSec', 'matchStartTime',
+              'winnerTeam', 'winnerName', 'nextAirdropTimer',
+              'safeZone', 'updatedAt'
+            ])
+          ) ||
+          (
+            existing().matchPhase == 'playing' &&
+            incoming().matchPhase == 'ended' &&
+            exists(/databases/$(database)/documents/rooms/$(roomId)/players/$(request.auth.uid)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'matchPhase', 'winnerTeam', 'winnerName', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(roomId) && existing().hostId == request.auth.uid;
+
+      match /players/{playerDocId} {
+        allow get: if isValidId(roomId) && isValidId(playerDocId) && isRoomMember(roomId);
+        allow list: if isRoomMember(roomId);
+
+        allow create: if isVerifiedUser() &&
+          isValidId(roomId) &&
+          isValidId(playerDocId) &&
+          playerDocId == request.auth.uid &&
+          roomExists(roomId) &&
+          isValidPlayer(incoming()) &&
+          incoming().id == request.auth.uid &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().isHost == (getRoomData(roomId).hostId == request.auth.uid) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedUser() &&
+          isValidId(roomId) &&
+          isValidId(playerDocId) &&
+          isValidPlayer(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().isHost == existing().isHost &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            (
+              playerDocId == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'team', 'lat', 'lng', 'accuracy', 'heading',
+                'crouched', 'weapon', 'lastShotAt', 'hp', 'medkits',
+                'armorLevel', 'helmetLevel', 'alive', 'knocked',
+                'bleedOutTimer', 'updatedAt'
+              ])
+            ) ||
+            (
+              isRoomMember(roomId) &&
+              getRoomData(roomId).matchPhase == 'playing' &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'hp', 'alive', 'knocked', 'bleedOutTimer', 'reviverId',
+                'crouched', 'kills', 'deaths', 'score', 'damageDealt',
+                'updatedAt'
+              ])
+            ) ||
+            (
+              isRoomHost(roomId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'hp', 'score', 'kills', 'deaths', 'damageDealt',
+                'alive', 'knocked', 'bleedOutTimer', 'reviverId',
+                'crouched', 'armorLevel', 'helmetLevel', 'medkits',
+                'weapon', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerifiedUser() && isValidId(roomId) && isValidId(playerDocId) &&
+          (playerDocId == request.auth.uid || isRoomHost(roomId));
+      }
+
+      match /loot/{lootId} {
+        allow get: if isValidId(roomId) && isValidId(lootId) && isRoomMember(roomId);
+        allow list: if isRoomMember(roomId);
+
+        allow create: if isRoomHost(roomId) &&
+          isValidId(roomId) &&
+          isValidId(lootId) &&
+          isValidLoot(incoming()) &&
+          incoming().id == lootId &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isRoomMember(roomId) &&
+          isValidId(roomId) &&
+          isValidId(lootId) &&
+          isValidLoot(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          existing().collected == false &&
+          incoming().collected == true &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['collected', 'updatedAt']);
+
+        allow delete: if isRoomHost(roomId) && isValidId(roomId) && isValidId(lootId);
+      }
+
+      match /walls/{wallId} {
+        allow get: if isValidId(roomId) && isValidId(wallId) && isRoomMember(roomId);
+        allow list: if isRoomMember(roomId);
+
+        allow create: if isRoomHost(roomId) &&
+          isValidId(roomId) &&
+          isValidId(wallId) &&
+          isValidWall(incoming()) &&
+          incoming().id == wallId &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time;
+
+        allow delete: if isRoomHost(roomId) && isValidId(roomId) && isValidId(wallId);
+      }
+
+      match /events/{eventId} {
+        allow get: if isValidId(roomId) && isValidId(eventId) && isRoomMember(roomId);
+        allow list: if isRoomMember(roomId);
+
+        allow create: if isRoomMember(roomId) &&
+          isValidId(roomId) &&
+          isValidId(eventId) &&
+          isValidCombatEvent(incoming()) &&
+          incoming().id == eventId &&
+          incoming().shooterId == request.auth.uid &&
+          incoming().createdAt == request.time;
+
+        allow delete: if isRoomHost(roomId) && isValidId(roomId) && isValidId(eventId);
+      }
+    }
+  }
+}

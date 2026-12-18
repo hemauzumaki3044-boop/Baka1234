@@ -1,0 +1,329 @@
+{
+  "entities": {
+    "Room": {
+      "title": "Room",
+      "description": "Multiplayer battle room state including safe zone, match phase, and host ownership.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$",
+          "description": "4-digit room join code."
+        },
+        "hostId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the room creator/host."
+        },
+        "matchPhase": {
+          "type": "string",
+          "enum": ["lobby", "countdown", "playing", "ended"],
+          "description": "Current phase of the match."
+        },
+        "countdownSec": {
+          "type": "number",
+          "description": "Remaining countdown seconds before match starts."
+        },
+        "matchStartTime": {
+          "type": "number",
+          "description": "Epoch ms when match started, or 0 before start."
+        },
+        "winnerTeam": {
+          "type": "string",
+          "maxLength": 16,
+          "enum": ["", "red", "blue"],
+          "description": "Winning team color or empty string."
+        },
+        "winnerName": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Winning squad or operative name."
+        },
+        "nextAirdropTimer": {
+          "type": "number",
+          "description": "Seconds until next loot airdrop."
+        },
+        "safeZone": {
+          "type": "object",
+          "description": "Active and upcoming circular GPS safe zone bounds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of room creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last room update."
+        }
+      },
+      "required": [
+        "code",
+        "hostId",
+        "matchPhase",
+        "countdownSec",
+        "matchStartTime",
+        "winnerTeam",
+        "winnerName",
+        "nextAirdropTimer",
+        "safeZone",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RoomPlayer": {
+      "title": "RoomPlayer",
+      "description": "Authenticated player telemetry, equipment, HP, and position inside a room.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "team": {
+          "type": "string",
+          "enum": ["red", "blue"]
+        },
+        "hp": { "type": "number" },
+        "score": { "type": "number" },
+        "kills": { "type": "number" },
+        "deaths": { "type": "number" },
+        "damageDealt": { "type": "number" },
+        "alive": { "type": "boolean" },
+        "knocked": { "type": "boolean" },
+        "bleedOutTimer": { "type": "number" },
+        "reviverId": { "type": "string", "maxLength": 128 },
+        "crouched": { "type": "boolean" },
+        "armorLevel": { "type": "number" },
+        "helmetLevel": { "type": "number" },
+        "medkits": { "type": "number" },
+        "weapon": {
+          "type": "string",
+          "enum": ["pistol", "rifle", "sniper"]
+        },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "accuracy": { "type": "number" },
+        "heading": { "type": "number" },
+        "lastShotAt": { "type": "number" },
+        "isHost": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "team",
+        "hp",
+        "score",
+        "kills",
+        "deaths",
+        "damageDealt",
+        "alive",
+        "knocked",
+        "bleedOutTimer",
+        "reviverId",
+        "crouched",
+        "armorLevel",
+        "helmetLevel",
+        "medkits",
+        "weapon",
+        "lat",
+        "lng",
+        "accuracy",
+        "heading",
+        "lastShotAt",
+        "isHost",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RoomLoot": {
+      "title": "RoomLoot",
+      "description": "Loot item or airdrop spawned within a room.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["medkit", "ammo_box", "armor", "helmet", "rifle", "sniper", "loot_drop"]
+        },
+        "level": { "type": "number" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "roundAngle": { "type": "number" },
+        "roundRing": { "type": "number" },
+        "amount": { "type": "number" },
+        "collected": { "type": "boolean" },
+        "isAirdrop": { "type": "boolean" },
+        "spawnedAt": { "type": "number" },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "type",
+        "level",
+        "lat",
+        "lng",
+        "roundAngle",
+        "roundRing",
+        "amount",
+        "collected",
+        "isAirdrop",
+        "spawnedAt",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RoomWall": {
+      "title": "RoomWall",
+      "description": "Cover wall obstacle placed by the room host.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "widthMeters": { "type": "number" },
+        "heightMeters": { "type": "number" },
+        "angleDeg": { "type": "number" },
+        "corners": { "type": "array" },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "lat",
+        "lng",
+        "widthMeters",
+        "heightMeters",
+        "angleDeg",
+        "corners",
+        "createdBy",
+        "createdAt"
+      ]
+    },
+    "CombatEventRecord": {
+      "title": "CombatEventRecord",
+      "description": "Shot and hit resolution event recorded during a room match.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shooterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shooterName": { "type": "string", "maxLength": 20 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "targetName": { "type": "string", "maxLength": 20 },
+        "blocked": { "type": "boolean" },
+        "reason": { "type": "string", "maxLength": 64 },
+        "damage": { "type": "number" },
+        "weapon": { "type": "string", "enum": ["pistol", "rifle", "sniper"] },
+        "hitZone": { "type": "string", "enum": ["head", "body", "legs"] },
+        "headshot": { "type": "boolean" },
+        "knocked": { "type": "boolean" },
+        "killed": { "type": "boolean" },
+        "mode": { "type": "string", "enum": ["ar", "map", "round"] },
+        "shooterLat": { "type": "number" },
+        "shooterLng": { "type": "number" },
+        "shooterHeading": { "type": "number" },
+        "impactLat": { "type": "number" },
+        "impactLng": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "shooterId",
+        "shooterName",
+        "targetId",
+        "targetName",
+        "blocked",
+        "reason",
+        "damage",
+        "weapon",
+        "hitZone",
+        "headshot",
+        "knocked",
+        "killed",
+        "mode",
+        "shooterLat",
+        "shooterLng",
+        "shooterHeading",
+        "impactLat",
+        "impactLng",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Multiplayer room state keyed by 4-digit room code."
+    },
+    "/rooms/{roomId}/players/{playerDocId}": {
+      "schema": { "$ref": "#/entities/RoomPlayer" },
+      "description": "Per-player state in the room, keyed by Firebase Auth UID."
+    },
+    "/rooms/{roomId}/loot/{lootId}": {
+      "schema": { "$ref": "#/entities/RoomLoot" },
+      "description": "Loot items and airdrops within the room."
+    },
+    "/rooms/{roomId}/walls/{wallId}": {
+      "schema": { "$ref": "#/entities/RoomWall" },
+      "description": "Host-placed tactical cover walls within the room."
+    },
+    "/rooms/{roomId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/CombatEventRecord" },
+      "description": "Live combat shot and hit feed events within the room."
+    }
+  }
+}

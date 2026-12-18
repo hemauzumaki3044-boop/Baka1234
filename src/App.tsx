@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
-  Database,
+  LogIn,
+  LogOut,
   MapPin,
   Maximize2,
   Minimize2,
@@ -56,14 +57,18 @@ const DEFAULT_SETTINGS: UserSettings = {
 
 export default function App() {
   const {
+    authReady,
+    authUser,
+    busyAuth,
+    busyRoom,
+    signInWithGoogle,
+    signOutUser,
     room,
     playerId,
     currentPlayer,
     isDemoMode,
     error,
     lastCombatEvent,
-    firebaseRtdbUrl,
-    saveFirebaseUrl,
     createRoom,
     joinRoom,
     startDemoSkirmish,
@@ -87,8 +92,6 @@ export default function App() {
   const [joinCode, setJoinCode] = useState('');
   const [tacticalStatus, setTacticalStatus] =
     useState<TacticalStatus>('SCANNING');
-  const [showFirebaseConfig, setShowFirebaseConfig] = useState(false);
-  const [rtdbDraft, setRtdbDraft] = useState(firebaseRtdbUrl);
   const [showSettings, setShowSettings] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isOnline, setIsOnline] = useState(
@@ -828,10 +831,10 @@ export default function App() {
                     />
                     <button
                       type="button"
-                      disabled={joinCode.length !== 4}
+                      disabled={joinCode.length !== 4 || busyRoom || busyAuth}
                       onClick={() => {
                         soundEngine.unlock();
-                        joinRoom(
+                        void joinRoom(
                           joinCode,
                           playerName.trim() || 'Operative',
                           team,
@@ -841,7 +844,7 @@ export default function App() {
                       }}
                       className="min-h-[44px] rounded-xl bg-slate-100 px-5 py-2 text-sm font-bold text-slate-950 hover:bg-white disabled:opacity-40 whitespace-nowrap shrink-0"
                     >
-                      Join Room
+                      {busyRoom ? 'Joining...' : 'Join Room'}
                     </button>
                   </div>
                 </div>
@@ -849,21 +852,27 @@ export default function App() {
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <button
                     type="button"
+                    disabled={busyRoom || busyAuth}
                     onClick={() => {
                       soundEngine.unlock();
-                      createRoom(
+                      void createRoom(
                         playerName.trim() || 'Host',
                         team,
                         gps.lat ?? undefined,
                         gps.lng ?? undefined
                       );
                     }}
-                    className="min-h-[48px] rounded-xl bg-cyan-400 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-cyan-300"
+                    className="min-h-[48px] rounded-xl bg-cyan-400 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-cyan-300 disabled:opacity-50"
                   >
-                    Create Multiplayer Room
+                    {busyRoom
+                      ? 'Creating Room...'
+                      : busyAuth
+                        ? 'Signing In...'
+                        : 'Create Multiplayer Room'}
                   </button>
                   <button
                     type="button"
+                    disabled={busyRoom}
                     onClick={() => {
                       soundEngine.unlock();
                       startDemoSkirmish(
@@ -873,43 +882,45 @@ export default function App() {
                         gps.lng ?? undefined
                       );
                     }}
-                    className="min-h-[48px] rounded-xl border border-slate-700 bg-slate-800/80 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-700"
+                    className="min-h-[48px] rounded-xl border border-slate-700 bg-slate-800/80 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-50"
                   >
                     Solo Skirmish (Bots)
                   </button>
                 </div>
               </div>
 
-              <div className="mt-5 border-t border-slate-800 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setShowFirebaseConfig((v) => !v)}
-                  className="flex items-center gap-2 text-xs font-medium text-slate-400 hover:text-slate-200"
-                >
-                  <Database className="h-3.5 w-3.5" />
-                  <span>
-                    {showFirebaseConfig
-                      ? 'Hide Firebase RTDB Mirror Settings'
-                      : 'Optional: Connect Custom Firebase RTDB URL'}
-                  </span>
-                </button>
-                {showFirebaseConfig && (
-                  <div className="mt-2.5 flex gap-2">
-                    <input
-                      type="url"
-                      value={rtdbDraft}
-                      onChange={(e) => setRtdbDraft(e.target.value)}
-                      placeholder="https://your-project.firebaseio.com"
-                      className="min-h-[40px] flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-slate-200 outline-none focus:border-cyan-400"
-                    />
+              <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-800 pt-4 text-xs">
+                {authReady && authUser ? (
+                  <>
+                    <div className="min-w-0 truncate text-slate-300">
+                      <span className="font-semibold text-emerald-300">Firebase Connected</span>
+                      <span className="mx-1.5 text-slate-600">·</span>
+                      <span className="truncate">{authUser.email || authUser.displayName}</span>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => saveFirebaseUrl(rtdbDraft)}
-                      className="min-h-[40px] rounded-lg bg-slate-800 px-3 text-xs font-semibold text-cyan-200 hover:bg-slate-700"
+                      onClick={() => void signOutUser()}
+                      className="flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 text-[11px] font-semibold text-slate-300 hover:text-white"
                     >
-                      Save
+                      <LogOut className="h-3.5 w-3.5" />
+                      <span>Sign Out</span>
                     </button>
-                  </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-slate-400">
+                      Sign in with Google for cross-device Firebase rooms
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busyAuth}
+                      onClick={() => void signInWithGoogle()}
+                      className="flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-3 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50"
+                    >
+                      <LogIn className="h-3.5 w-3.5" />
+                      <span>{busyAuth ? 'Connecting...' : 'Sign In'}</span>
+                    </button>
+                  </>
                 )}
               </div>
             </section>
