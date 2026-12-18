@@ -1,0 +1,6 @@
+{
+  "name": "Light War AR",
+  "description": "Mobile-first Lite AR multiplayer tactical shooter with GPS map safe zones, round mark arena, on-device enemy detection, and cover line-of-sight.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
